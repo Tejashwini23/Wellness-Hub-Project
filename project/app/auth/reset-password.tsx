@@ -27,6 +27,18 @@ function getParam(value: string | string[] | undefined) {
   return Array.isArray(value) ? value[0] : value;
 }
 
+function withTimeout<T>(promise: Promise<T>, milliseconds = 10000): Promise<T> {
+  let timeoutId: ReturnType<typeof setTimeout>;
+  const timeout = new Promise<never>((_, reject) => {
+    timeoutId = setTimeout(
+      () => reject(new Error('The reset link verification timed out. Please request a new reset link.')),
+      milliseconds
+    );
+  });
+
+  return Promise.race([promise, timeout]).finally(() => clearTimeout(timeoutId));
+}
+
 export default function ResetPasswordScreen() {
   const params = useLocalSearchParams<RecoveryParams>();
   const router = useRouter();
@@ -47,16 +59,28 @@ export default function ResetPasswordScreen() {
 
     async function verifyRecoveryLink() {
       try {
-        const code = getParam(params.code);
+        let code = getParam(params.code);
         let accessToken = getParam(params.access_token);
         let refreshToken = getParam(params.refresh_token);
         let type = getParam(params.type);
 
         if (Platform.OS === 'web') {
+          const query = new URLSearchParams(window.location.search);
           const hash = new URLSearchParams(window.location.hash.slice(1));
-          accessToken = accessToken || hash.get('access_token') || undefined;
-          refreshToken = refreshToken || hash.get('refresh_token') || undefined;
-          type = type || hash.get('type') || undefined;
+
+          code = code || query.get('code') || hash.get('code') || undefined;
+          accessToken = accessToken || query.get('access_token') || hash.get('access_token') || undefined;
+          refreshToken = refreshToken || query.get('refresh_token') || hash.get('refresh_token') || undefined;
+          type = type || query.get('type') || hash.get('type') || undefined;
+
+          const urlError =
+            query.get('error_description') ||
+            query.get('error') ||
+            hash.get('error_description') ||
+            hash.get('error');
+          if (urlError) {
+            throw new Error(urlError.replace(/\+/g, ' '));
+          }
         }
 
         if (type && type !== 'recovery') {
@@ -64,17 +88,23 @@ export default function ResetPasswordScreen() {
         }
 
         if (code) {
-          const { error: exchangeError } = await supabase.auth.exchangeCodeForSession(code);
+          const { error: exchangeError } = await withTimeout(
+            supabase.auth.exchangeCodeForSession(code)
+          );
           if (exchangeError) throw exchangeError;
         } else if (accessToken && refreshToken) {
-          const { error: sessionError } = await supabase.auth.setSession({
+          const { error: sessionError } = await withTimeout(supabase.auth.setSession({
             access_token: accessToken,
             refresh_token: refreshToken,
-          });
+          }));
           if (sessionError) throw sessionError;
+        } else {
+          throw new Error('This password reset link is invalid or missing its verification details.');
         }
 
-        const { data, error: sessionError } = await supabase.auth.getSession();
+        const { data, error: sessionError } = await withTimeout(
+          supabase.auth.getSession()
+        );
         if (sessionError) throw sessionError;
         if (!data.session) {
           throw new Error('This password reset link is invalid or has expired. Request a new one and try again.');
