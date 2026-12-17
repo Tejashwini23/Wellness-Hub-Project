@@ -22,7 +22,6 @@ export default function ProfileScreen() {
   const [fullName, setFullName] = useState('');
   const [username, setUsername] = useState('');
   const [email, setEmail] = useState('');
-  const [showDeleteModal, setShowDeleteModal] = useState(false);
   const [notifications, setNotifications] = useState(true);
   const [loading, setLoading] = useState(false);
 
@@ -76,17 +75,18 @@ export default function ProfileScreen() {
           text: 'Delete',
           style: 'destructive',
           onPress: async () => {
+            setLoading(true);
             try {
-              // Delete user data first
-              await supabase.from('users').delete().eq('id', user?.id);
-              
-              // Sign out
-              await signOut();
-              
+              const { error } = await supabase.functions.invoke('delete-account');
+              if (error) throw error;
+
+              await signOut(false);
               Alert.alert('Account Deleted', 'Your account has been successfully deleted.');
-            } catch (error) {
+            } catch (error: any) {
               console.error('Error deleting account:', error);
-              Alert.alert('Error', 'Failed to delete account. Please try again.');
+              Alert.alert('Error', error.message || 'Failed to delete account. Please try again.');
+            } finally {
+              setLoading(false);
             }
           },
         },
@@ -209,10 +209,11 @@ export default function ProfileScreen() {
           <TouchableOpacity 
             style={styles.dangerCard}
             onPress={handleDeleteAccount}
+            disabled={loading}
           >
             <Trash2 size={20} color={colors.error} />
             <Text style={[styles.settingLabel, { color: colors.error }]}>
-              Delete Account
+              {loading ? 'Deleting Account...' : 'Delete Account'}
             </Text>
           </TouchableOpacity>
         </View>
