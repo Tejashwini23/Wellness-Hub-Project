@@ -534,6 +534,7 @@ import {
   TouchableOpacity,
   Share,
   Alert,
+  Linking,
   Platform,
   RefreshControl,
 } from 'react-native';
@@ -565,6 +566,7 @@ export default function HomeScreen() {
   });
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
+  const [copied, setCopied] = useState(false);
 
   const { user, signOut } = useAuth();
   const { colors, theme, toggleTheme } = useTheme();
@@ -698,111 +700,83 @@ export default function HomeScreen() {
   //   }
   // };
 
-import { Alert, Linking, Platform } from 'react-native';
-import * as Clipboard from 'expo-clipboard'; // Make sure this is installed
-// Run: expo install expo-clipboard
-const [copied, setCopied] = useState(false);
-const handleCopy = async () => {
-  await Clipboard.setStringAsync(shareMessage);
-  setCopied(true);
-  setTimeout(() => setCopied(false), 3000);
-};
-const shareMessage =
-  'Check out Wellness Hub - Your path to better living! 🌱 Track habits, manage mood, and improve your wellness journey.\n\nVisit: https://the-wellness-hub.netlify.app/login';
+  const shareMessage =
+    'Check out Wellness Hub - Your path to better living! 🌱 Track habits, manage mood, and improve your wellness journey.\n\nVisit: https://the-wellness-hub.netlify.app/login';
 
-const openURL = async (url: string, fallbackMessage: string) => {
-  try {
-    const supported = await Linking.canOpenURL(url);
-    if (supported) {
-      await Linking.openURL(url);
-    } else {
-      showAlert('App Not Installed', fallbackMessage);
+  const openURL = async (url: string, fallbackMessage: string) => {
+    try {
+      const supported = await Linking.canOpenURL(url);
+      if (supported) {
+        await Linking.openURL(url);
+      } else {
+        Alert.alert('App Not Installed', fallbackMessage);
+      }
+    } catch (error) {
+      console.error('Error opening share link:', error);
+      Alert.alert('Error', 'Unable to share content.');
     }
-  } catch (error) {
-    console.error('Error:', error);
-    showAlert('Error', 'Unable to share content.');
-  }
-};
+  };
 
-const copyToClipboard = async () => {
-  await Clipboard.setStringAsync(shareMessage);
-  showAlert(
-    'Copied!',
-    'Message copied to clipboard. Open Instagram and paste it into your story or post.'
-  );
-};
-
-const showAlert = (title: string, message: string) => {
-  if (Platform.OS === 'web') {
-    window.alert(`${title}\n\n${message}`);
-  } else {
-    Alert.alert(title, message);
-  }
-};
-
-export const handleShareApp = () => {
-  if (Platform.OS === 'web') {
-    // Web: simple text prompt
-    const choice = window.prompt(
-      'Share Wellness Hub\n\nType: whatsapp, facebook, or instagram',
-      'whatsapp'
-    );
-
-    if (!choice) return;
-
-    switch (choice.toLowerCase()) {
-      case 'whatsapp':
-        openURL(
-          `https://wa.me/?text=${encodeURIComponent(shareMessage)}`,
-          'Install WhatsApp to share.'
-        );
-        break;
-
-      case 'facebook':
-        openURL(
-          `https://www.facebook.com/sharer/sharer.php?u=${encodeURIComponent(
-            'https://the-wellness-hub.netlify.app/login'
-          )}&quote=${encodeURIComponent(shareMessage)}`,
-          'Log in to Facebook to share.'
-        );
-        break;
-
-      case 'Copy to Clipboard':
-        copyToClipboard(); // Instagram fallback
-        break;
-
-      default:
-        window.alert('Invalid option.');
+  const copyToClipboard = async () => {
+    if (Platform.OS === 'web' && navigator.clipboard) {
+      try {
+        await navigator.clipboard.writeText(shareMessage);
+        setCopied(true);
+        setTimeout(() => setCopied(false), 3000);
+      } catch (error) {
+        console.error('Error copying share message:', error);
+        window.alert(`Copy this message to share:\n\n${shareMessage}`);
+      }
+      return;
     }
-  } else {
-    // Native: show platform picker
-    alert('Share Wellness Hub', 'Choose where to share:', [
-      {
-        text: 'WhatsApp',
-        onPress: () =>
-          openURL(
-            `https://wa.me/?text=${encodeURIComponent(shareMessage)}`,
-            'Install WhatsApp to share.'
-          ),
-      },
-      {
-        text: 'Facebook',
-        onPress: () =>
-          openURL(
-            `https://www.facebook.com/sharer/sharer.php?u=${encodeURIComponent(
-              'https://the-wellness-hub.netlify.app/login'
-            )}&quote=${encodeURIComponent(shareMessage)}`,
-            'Log in to Facebook to share.'
-          ),
-      },
-      {
-        text: 'Copy To Clipboard',
-        onPress: copyToClipboard,
-      },
+
+    await Share.share({ message: shareMessage });
+  };
+
+  const handleShareApp = () => {
+    const shareOnWhatsApp = () =>
+      openURL(
+        `https://wa.me/?text=${encodeURIComponent(shareMessage)}`,
+        'Install WhatsApp to share.'
+      );
+    const shareOnFacebook = () =>
+      openURL(
+        `https://www.facebook.com/sharer/sharer.php?u=${encodeURIComponent(
+          'https://the-wellness-hub.netlify.app/login'
+        )}&quote=${encodeURIComponent(shareMessage)}`,
+        'Log in to Facebook to share.'
+      );
+
+    if (Platform.OS === 'web') {
+      const choice = window.prompt(
+        'Share Wellness Hub\n\nType: whatsapp, facebook, or copy',
+        'whatsapp'
+      );
+      if (!choice) return;
+
+      switch (choice.toLowerCase()) {
+        case 'whatsapp':
+          void shareOnWhatsApp();
+          break;
+        case 'facebook':
+          void shareOnFacebook();
+          break;
+        case 'copy':
+          void copyToClipboard();
+          break;
+        default:
+          window.alert('Invalid option.');
+      }
+      return;
+    }
+
+    Alert.alert('Share Wellness Hub', 'Choose where to share:', [
+      { text: 'WhatsApp', onPress: () => void shareOnWhatsApp() },
+      { text: 'Facebook', onPress: () => void shareOnFacebook() },
+      { text: 'Copy to Clipboard', onPress: () => void copyToClipboard() },
       { text: 'Cancel', style: 'cancel' },
     ]);
-  }
-};
+  };
 
 
 
