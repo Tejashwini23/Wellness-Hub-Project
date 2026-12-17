@@ -36,21 +36,23 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
 
     // Listen for auth changes
     const { data: { subscription } } = supabase.auth.onAuthStateChange(
-      async (event, session) => {
+      (event, session) => {
         console.log('Auth state changed:', event, session?.user?.id);
         
         if (session?.user) {
-          await fetchUserProfile(session.user.id);
-          
           // Show success message for sign in
           if (event === 'SIGNED_IN') {
             Alert.alert('Welcome!', 'You have successfully logged in.', [{ text: 'OK' }]);
           }
+
+          const userId = session.user.id;
+          setTimeout(() => {
+            void fetchUserProfile(userId).finally(() => setLoading(false));
+          }, 0);
         } else {
           setUser(null);
+          setLoading(false);
         }
-        
-        setLoading(false);
       }
     );
 
