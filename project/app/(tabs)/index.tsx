@@ -330,7 +330,7 @@ export default function HomeScreen() {
         
         <TouchableOpacity 
           style={[styles.footerButton, styles.signOutButton]}
-          onPress={signOut}
+          onPress={() => signOut()}
         >
           <Settings size={20} color={colors.error} />
           <Text style={[styles.footerButtonText, { color: colors.error }]}>

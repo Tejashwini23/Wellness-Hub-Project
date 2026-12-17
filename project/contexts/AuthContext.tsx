@@ -3,14 +3,16 @@ import { supabase } from '@/services/supabase';
 import { User } from '@/types';
 import * as SecureStore from 'expo-secure-store';
 import { Platform, Alert } from 'react-native';
+import * as Linking from 'expo-linking';
 
 interface AuthContextType {
   user: User | null;
   loading: boolean;
   signIn: (email: string, password: string) => Promise<{ error?: string }>;
   signUp: (email: string, password: string, fullName: string, username: string) => Promise<{ error?: string }>;
-  signOut: () => Promise<void>;
+  signOut: (showAlert?: boolean) => Promise<void>;
   resetPassword: (email: string) => Promise<{ error?: string }>;
+  updatePassword: (password: string) => Promise<{ error?: string }>;
   updatePoints: (points: number) => Promise<void>;
 }
 
@@ -204,7 +206,9 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   async function resetPassword(email: string) {
     try {
       const { error } = await supabase.auth.resetPasswordForEmail(email, {
-        redirectTo: `${window.location.origin}/auth/callback`,
+        redirectTo: Platform.OS === 'web'
+          ? `${window.location.origin}/auth/reset-password`
+          : Linking.createURL('auth/reset-password'),
       });
 
       if (error) {
@@ -219,7 +223,23 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     }
   }
 
-  async function signOut() {
+  async function updatePassword(password: string) {
+    try {
+      const { error } = await supabase.auth.updateUser({ password });
+
+      if (error) {
+        console.error('Update password error:', error);
+        return { error: error.message };
+      }
+
+      return {};
+    } catch (error: any) {
+      console.error('Update password error:', error);
+      return { error: error.message || 'An unexpected error occurred' };
+    }
+  }
+
+  async function signOut(showAlert = true) {
     try {
       setLoading(true);
       
@@ -239,7 +259,9 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       }
 
       setUser(null);
-      Alert.alert('Signed Out', 'You have been successfully signed out.', [{ text: 'OK' }]);
+      if (showAlert) {
+        Alert.alert('Signed Out', 'You have been successfully signed out.', [{ text: 'OK' }]);
+      }
     } catch (error) {
       console.error('Error signing out:', error);
     } finally {
@@ -275,6 +297,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     signUp,
     signOut,
     resetPassword,
+    updatePassword,
     updatePoints,
   };
 
